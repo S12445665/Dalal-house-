@@ -30,8 +30,14 @@ jobs:
 
       - name: Find Flutter project
         run: |
+          echo "Raadinta pubspec.yaml..."
           find . -name pubspec.yaml -print
-          echo "PROJECT_DIR=$(dirname "$(find . -name pubspec.yaml -print -quit)")" >> "$GITHUB_ENV"
+          PROJECT=$(find . -name pubspec.yaml -print -quit)
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: pubspec.yaml lama helin"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: cd "$PROJECT_DIR" && flutter pub get
