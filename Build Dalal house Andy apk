@@ -28,22 +28,37 @@ jobs:
         with:
           channel: stable
 
-      - name: Unzip DALAL HOUSE
+      - name: Extract DALAL HOUSE ZIP
         run: |
-          unzip -q DALAL_HOUSE_ANDROID_READY.zip -d /tmp/dalal
-          echo "PROJECT_DIR=/tmp/dalal/DALAL_HOUSE_ANDROID_READY" >> "$GITHUB_ENV"
+          ZIP=$(find . -maxdepth 2 -type f -iname '*DALAL*HOUSE*.zip' -print -quit)
+          if [ -z "$ZIP" ]; then
+            echo "ZIP file lama helin"
+            exit 1
+          fi
+          mkdir -p /tmp/dalal
+          unzip -q "$ZIP" -d /tmp/dalal
 
-      - name: Generate Android files
+      - name: Find Flutter project
+        run: |
+          PROJECT=$(find /tmp/dalal -name pubspec.yaml -print -quit)
+          if [ -z "$PROJECT" ]; then
+            echo "pubspec.yaml lama helin"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
+
+      - name: Generate Android
         run: cd "$PROJECT_DIR" && flutter create . --platforms=android
 
       - name: Install dependencies
         run: cd "$PROJECT_DIR" && flutter pub get
 
       - name: Build APK
-        run: cd "$PROJECT_DIR" && flutter build apk --release --dart-define-from-file=supabase.env.json
+        run: cd "$PROJECT_DIR" && flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DALAL-HOUSE-Android-APK
-          path: /tmp/dalal/DALAL_HOUSE_ANDROID_READY/build/app/outputs/flutter-apk/app-release.apk
+          name: DALAL-HOUSE-APK
+          path: /tmp/dalal/**/build/app/outputs/flutter-apk/app-release.apk
+
