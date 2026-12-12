@@ -28,16 +28,41 @@ jobs:
         with:
           channel: stable
 
+      - name: Find and extract ZIP
+        run: |
+          ZIP=$(find . -maxdepth 1 -type f -iname '*fix*.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: DALAL HOUSE ZIP lama helin"
+            exit 1
+          fi
+          mkdir extracted
+          unzip -o "$ZIP" -d extracted
+
       - name: Find Flutter project
         run: |
-          echo "Raadinta pubspec.yaml..."
-          find . -name pubspec.yaml -print
-          PROJECT=$(find . -name pubspec.yaml -print -quit)
+          PROJECT=$(find extracted -name pubspec.yaml -print -quit)
           if [ -z "$PROJECT" ]; then
             echo "ERROR: pubspec.yaml lama helin"
             exit 1
           fi
-          echo "PROJECT_DIR=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
+          PROJECT_DIR=$(dirname "$PROJECT")
+          if [ ! -f "$PROJECT_DIR/lib/main.dart" ]; then
+            echo "ERROR: lib/main.dart lama helin"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Load Supabase configuration
+        run: |
+          cd "$PROJECT_DIR"
+          python3 - <<'PY'
+          import json, os
+          with open("supabase.env.json") as f:
+              config = json.load(f)
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("SUPABASE_URL=" + config["SUPABASE_URL"] + "\n")
+              f.write("SUPABASE_PUBLISHABLE_KEY=" + config["SUPABASE_PUBLISHABLE_KEY"] + "\n")
+          PY
 
       - name: Install dependencies
         run: cd "$PROJECT_DIR" && flutter pub get
@@ -46,10 +71,15 @@ jobs:
         run: cd "$PROJECT_DIR" && flutter create . --platforms=android
 
       - name: Build APK
-        run: cd "$PROJECT_DIR" && flutter build apk --release
+        run: |
+          cd "$PROJECT_DIR"
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DALAL-HOUSE-APK
-          path: "**/build/app/outputs/flutter-apk/app-release.apk"
+          path: "${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk"
+          if-no-files-found: error
