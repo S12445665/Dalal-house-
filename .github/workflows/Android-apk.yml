@@ -33,9 +33,7 @@ jobs:
           ZIP=$(find . -maxdepth 2 -type f -iname 'DALAL_HOUSE_ANDROID_FIX.zip' | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "ERROR: DALAL_HOUSE_ANDROID_FIX.zip lama helin"
-            echo "Files in repository:"
-            find . -maxdepth 3 -type f
+            echo "ERROR: ZIP lama helin"
             exit 1
           fi
 
@@ -47,32 +45,42 @@ jobs:
           PROJECT=$(find extracted -name pubspec.yaml -print -quit)
 
           if [ -z "$PROJECT" ]; then
-            echo "ERROR: pubspec.yaml lama helin ZIP-ka"
-            find extracted -maxdepth 4 -type f
+            echo "ERROR: pubspec.yaml lama helin"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT")
 
+          mkdir -p "$PROJECT_DIR/lib"
+
           if [ ! -f "$PROJECT_DIR/lib/main.dart" ]; then
-            echo "ERROR: lib/main.dart lama helin"
-            exit 1
+            if [ -f "$PROJECT_DIR/main.dart" ]; then
+              cp "$PROJECT_DIR/main.dart" "$PROJECT_DIR/lib/main.dart"
+            else
+              echo "ERROR: main.dart lama helin"
+              exit 1
+            fi
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Install dependencies
-        run: cd "$PROJECT_DIR" && flutter pub get
-
       - name: Generate Android folder
         run: cd "$PROJECT_DIR" && flutter create . --platforms=android
 
+      - name: Install dependencies
+        run: cd "$PROJECT_DIR" && flutter pub get
+
       - name: Build APK
-        run: cd "$PROJECT_DIR" && flutter build apk --release
+        run: |
+          cd "$PROJECT_DIR"
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="${{ secrets.SUPABASE_PUBLISHABLE_KEY }}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DALAL-HOUSE-APK
-          path: "${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk"
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          
