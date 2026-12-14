@@ -1,3 +1,4 @@
+
 name: Build DALAL HOUSE Android APK
 
 on:
@@ -11,6 +12,7 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,19 +36,10 @@ jobs:
           test -f DALAL_HOUSE_ANDROID_FIX.zip || { echo 'DALAL_HOUSE_ANDROID_FIX.zip lama helin'; exit 1; }
           mkdir -p extracted
           unzip -o DALAL_HOUSE_ANDROID_FIX.zip -d extracted
-          PROJECT_DIR="$(find extracted -type f -name pubspec.yaml -print -quit | xargs dirname)"
-          test -n "$PROJECT_DIR" || { echo 'pubspec.yaml lama helin'; exit 1; }
+          PROJECT_FILE="$(find extracted -type f -name pubspec.yaml -print -quit)"
+          test -n "$PROJECT_FILE" || { echo 'pubspec.yaml lama helin'; exit 1; }
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Load existing Supabase configuration
-        run: |
-          python3 - <<'PY' >> "$GITHUB_ENV"
-          import json, os
-          p=os.path.join(os.environ['PROJECT_DIR'], 'supabase.env.json')
-          with open(p, encoding='utf-8') as f: d=json.load(f)
-          print('SUPABASE_URL='+d['SUPABASE_URL'])
-          print('SUPABASE_PUBLISHABLE_KEY='+d['SUPABASE_PUBLISHABLE_KEY'])
-          PY
 
       - name: Install dependencies
         working-directory: ${{ env.PROJECT_DIR }}
@@ -58,6 +51,9 @@ jobs:
 
       - name: Build release APK
         working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
@@ -69,6 +65,3 @@ jobs:
           name: DALAL-HOUSE-APK
           path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-
-
-          
