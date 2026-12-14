@@ -1,4 +1,3 @@
-
 name: Build DALAL HOUSE Android APK
 
 on:
@@ -12,7 +11,6 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,7 +21,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Verify Java
+      - name: Confirm Java
         run: java -version
 
       - name: Setup Flutter
@@ -31,54 +29,39 @@ jobs:
         with:
           channel: stable
 
-      - name: Extract DALAL HOUSE ZIP
+      - name: Extract DALAL HOUSE project
         run: |
-          ZIP=$(find . -maxdepth 2 -type f -iname 'DALAL_HOUSE_ANDROID_FIX.zip' | head -n 1)
-
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: ZIP lama helin"
-            exit 1
-          fi
-
+          test -f DALAL_HOUSE_ANDROID_FIX.zip || { echo 'DALAL_HOUSE_ANDROID_FIX.zip lama helin'; exit 1; }
           mkdir -p extracted
-          unzip -o "$ZIP" -d extracted
-
-      - name: Find Flutter project
-        run: |
-          PROJECT=$(find extracted -name pubspec.yaml -print -quit)
-
-          if [ -z "$PROJECT" ]; then
-            echo "ERROR: pubspec.yaml lama helin"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$PROJECT")
-
-          mkdir -p "$PROJECT_DIR/lib"
-
-          if [ ! -f "$PROJECT_DIR/lib/main.dart" ]; then
-            if [ -f "$PROJECT_DIR/main.dart" ]; then
-              cp "$PROJECT_DIR/main.dart" "$PROJECT_DIR/lib/main.dart"
-            else
-              echo "ERROR: main.dart lama helin"
-              exit 1
-            fi
-          fi
-
+          unzip -o DALAL_HOUSE_ANDROID_FIX.zip -d extracted
+          PROJECT_DIR="$(find extracted -type f -name pubspec.yaml -print -quit | xargs dirname)"
+          test -n "$PROJECT_DIR" || { echo 'pubspec.yaml lama helin'; exit 1; }
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Generate Android folder
-        run: cd "$PROJECT_DIR" && flutter create . --platforms=android
+      - name: Load existing Supabase configuration
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          p=os.path.join(os.environ['PROJECT_DIR'], 'supabase.env.json')
+          with open(p, encoding='utf-8') as f: d=json.load(f)
+          print('SUPABASE_URL='+d['SUPABASE_URL'])
+          print('SUPABASE_PUBLISHABLE_KEY='+d['SUPABASE_PUBLISHABLE_KEY'])
+          PY
 
       - name: Install dependencies
-        run: cd "$PROJECT_DIR" && flutter pub get
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
 
-      - name: Build APK
+      - name: Generate Android platform
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter create . --platforms=android
+
+      - name: Build release APK
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          cd "$PROJECT_DIR"
           flutter build apk --release \
-            --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY="${{ secrets.SUPABASE_PUBLISHABLE_KEY }}"
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -86,5 +69,6 @@ jobs:
           name: DALAL-HOUSE-APK
           path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
 
           
